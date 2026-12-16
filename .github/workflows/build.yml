@@ -1,4 +1,4 @@
-name: Build Windows app
+name: Build 360 Utilities Pack
 
 on:
   push:
@@ -18,11 +18,40 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 8.0.x
-      - name: Publish single-file EXE
-        run: dotnet publish FolderRemover.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
-      - name: Upload EXE
+      - name: Publish Folder Remover
+        run: dotnet publish FolderRemover.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish/FolderRemover
+      - name: Publish Background Killer
+        run: dotnet publish BackgroundKiller/BackgroundKiller.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish/BackgroundKiller
+      - name: Prepare combined ZIP
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path package | Out-Null
+          Copy-Item publish/FolderRemover/360-Folder-Remover.exe package/
+          Copy-Item publish/BackgroundKiller/Background-Killer.exe package/
+          @'
+          360 Utilities Pack
+          ------------------
+          360-Folder-Remover.exe - searches for and removes selected 360-named folders.
+          Background-Killer.exe - views processes and manages current-user startup entries.
+
+          Both apps are portable. No installer is required.
+          '@ | Set-Content package/README.txt
+          Compress-Archive -Path package/* -DestinationPath 360-Utilities-Pack-win-x64.zip -Force
+      - name: Upload Folder Remover
         uses: actions/upload-artifact@v4
         with:
           name: 360-Folder-Remover-win-x64
-          path: publish/360-Folder-Remover.exe
+          path: publish/FolderRemover/360-Folder-Remover.exe
+          if-no-files-found: error
+      - name: Upload Background Killer
+        uses: actions/upload-artifact@v4
+        with:
+          name: Background-Killer-win-x64
+          path: publish/BackgroundKiller/Background-Killer.exe
+          if-no-files-found: error
+      - name: Upload complete pack
+        uses: actions/upload-artifact@v4
+        with:
+          name: 360-Utilities-Pack-win-x64
+          path: 360-Utilities-Pack-win-x64.zip
           if-no-files-found: error
