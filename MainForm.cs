@@ -33,7 +33,7 @@ public sealed class MainForm : Form
 
         var subtitle = new Label
         {
-            Text = "Поиск папок с точным названием 360 на диске C:",
+            Text = "Поиск папок с точным названием 360 в C:\\Program Files",
             ForeColor = Color.Gainsboro,
             AutoSize = true,
             Location = new Point(27, 64)
@@ -116,7 +116,7 @@ public sealed class MainForm : Form
         _deleteButton.Enabled = false;
         _results.Items.Clear();
         _selectedPath.Clear();
-        _status.Text = "Идёт поиск на диске C:...";
+        _status.Text = "Идёт поиск в C:\\Program Files...";
 
         try
         {
@@ -144,7 +144,10 @@ public sealed class MainForm : Form
     {
         var found = new List<string>();
         var pending = new Stack<string>();
-        pending.Push(@"C:\");
+        const string searchRoot = @"C:\Program Files";
+        if (!Directory.Exists(searchRoot))
+            return found;
+        pending.Push(searchRoot);
 
         while (pending.Count > 0)
         {
@@ -229,6 +232,10 @@ public sealed class MainForm : Form
         {
             var full = Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar);
             if (!string.Equals(Path.GetFileName(full), "360", StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            var allowedRoot = Path.GetFullPath(@"C:\Program Files").TrimEnd(Path.DirectorySeparatorChar);
+            if (!full.StartsWith(allowedRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
                 return false;
 
             var root = Path.GetPathRoot(full);
