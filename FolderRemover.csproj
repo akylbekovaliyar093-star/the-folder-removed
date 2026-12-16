@@ -8,6 +8,8 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>360-Folder-Remover</AssemblyName>
     <RootNamespace>FolderRemover</RootNamespace>
-    <Compile Remove="BackgroundKiller/**/*.cs" />
   </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="BackgroundKiller/**/*.cs" />
+  </ItemGroup>
 </Project>
