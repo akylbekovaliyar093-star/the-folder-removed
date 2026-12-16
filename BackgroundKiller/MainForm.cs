@@ -98,14 +98,18 @@ public sealed class MainForm : Form
 
     private void ReadRunKey(RegistryKey root, string subkey, string source, bool enabled)
     {
-        try using var key = root.OpenSubKey(subkey, false);
-        if (key == null) return;
-        foreach (var name in key.GetValueNames())
+        try
         {
-            string command = Convert.ToString(key.GetValue(name)) ?? "";
-            var row = new ListViewItem(name) { Tag = new StartupEntry("registry", name, command, enabled, subkey) };
-            row.SubItems.Add(source); row.SubItems.Add(enabled ? "Включён" : "Отключён"); row.SubItems.Add(command); startup.Items.Add(row);
+            using var key = root.OpenSubKey(subkey, false);
+            if (key == null) return;
+            foreach (var name in key.GetValueNames())
+            {
+                string command = Convert.ToString(key.GetValue(name)) ?? "";
+                var row = new ListViewItem(name) { Tag = new StartupEntry("registry", name, command, enabled, subkey) };
+                row.SubItems.Add(source); row.SubItems.Add(enabled ? "Включён" : "Отключён"); row.SubItems.Add(command); startup.Items.Add(row);
+            }
         }
+        catch (SecurityException) { }
     }
 
     private void AddStartupFolder(string folder, bool disabled)
