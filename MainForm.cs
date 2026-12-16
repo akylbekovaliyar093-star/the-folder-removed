@@ -33,7 +33,7 @@ public sealed class MainForm : Form
 
         var subtitle = new Label
         {
-            Text = "Поиск папок с точным названием 360 в C:\\Program Files",
+            Text = "Поиск всех папок, в названии которых есть «360», в C:\\Program Files",
             ForeColor = Color.Gainsboro,
             AutoSize = true,
             Location = new Point(27, 64)
@@ -126,7 +126,7 @@ public sealed class MainForm : Form
 
             _status.Text = $"Найдено папок: {found.Count}";
             if (found.Count == 0)
-                MessageBox.Show(this, "Папки с точным названием 360 не найдены.", "Поиск завершён",
+                MessageBox.Show(this, "Папки, в названии которых есть «360», не найдены.", "Поиск завершён",
                     MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
         catch (Exception ex)
@@ -166,10 +166,11 @@ public sealed class MainForm : Form
                     if ((attributes & FileAttributes.ReparsePoint) != 0)
                         continue;
 
-                    if (string.Equals(Path.GetFileName(child), "360", StringComparison.OrdinalIgnoreCase))
+                    if (Path.GetFileName(child).Contains("360", StringComparison.OrdinalIgnoreCase))
                         found.Add(child);
-                    else
-                        pending.Push(child);
+
+                    // Продолжаем обход, чтобы находить совпадения и во вложенных папках.
+                    pending.Push(child);
                 }
                 catch (UnauthorizedAccessException) { }
                 catch (IOException) { }
@@ -206,7 +207,15 @@ public sealed class MainForm : Form
         try
         {
             await Task.Run(() => Directory.Delete(path, recursive: true));
-            _results.Items.Remove(path);
+            var deletedPrefix = path.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            for (var i = _results.Items.Count - 1; i >= 0; i--)
+            {
+                var itemPath = _results.Items[i]?.ToString();
+                if (itemPath is not null &&
+                    (string.Equals(itemPath, path, StringComparison.OrdinalIgnoreCase) ||
+                     itemPath.StartsWith(deletedPrefix, StringComparison.OrdinalIgnoreCase)))
+                    _results.Items.RemoveAt(i);
+            }
             _selectedPath.Clear();
             _status.Text = "Папка удалена.";
             MessageBox.Show(this, "Выбранная папка удалена.", "Готово",
@@ -231,7 +240,7 @@ public sealed class MainForm : Form
         try
         {
             var full = Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar);
-            if (!string.Equals(Path.GetFileName(full), "360", StringComparison.OrdinalIgnoreCase))
+            if (!Path.GetFileName(full).Contains("360", StringComparison.OrdinalIgnoreCase))
                 return false;
 
             var allowedRoot = Path.GetFullPath(@"C:\Program Files").TrimEnd(Path.DirectorySeparatorChar);
