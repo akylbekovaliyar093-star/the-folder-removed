@@ -7,9 +7,13 @@ public sealed class MainForm : Form
 {
     private readonly ListBox _results = new();
     private readonly Button _scanButton = new();
+    private readonly Button _browseButton = new();
+    private readonly Button _customScanButton = new();
     private readonly Button _deleteButton = new();
     private readonly Label _status = new();
     private readonly TextBox _selectedPath = new();
+    private readonly TextBox _searchRootText = new();
+    private string _activeSearchRoot = @"C:\Program Files";
 
     public MainForm()
     {
@@ -40,13 +44,41 @@ public sealed class MainForm : Form
         };
         Controls.Add(subtitle);
 
-        _scanButton.Text = "Найти папки";
-        _scanButton.SetBounds(24, 105, 150, 38);
+        _scanButton.Text = "Автопоиск";
+        _scanButton.SetBounds(24, 105, 145, 38);
         StyleButton(_scanButton, Color.FromArgb(45, 105, 190));
-        _scanButton.Click += async (_, _) => await ScanAsync();
+        _scanButton.Click += async (_, _) => await ScanAsync(@"C:\Program Files");
         Controls.Add(_scanButton);
 
-        _results.SetBounds(24, 160, 830, 235);
+        _browseButton.Text = "Обзор...";
+        _browseButton.SetBounds(180, 105, 130, 38);
+        StyleButton(_browseButton, Color.FromArgb(75, 85, 100));
+        _browseButton.Click += (_, _) => BrowseFolder();
+        Controls.Add(_browseButton);
+
+        _customScanButton.Text = "Найти в выбранной папке";
+        _customScanButton.SetBounds(320, 105, 235, 38);
+        StyleButton(_customScanButton, Color.FromArgb(45, 125, 95));
+        _customScanButton.Click += async (_, _) =>
+        {
+            if (Directory.Exists(_searchRootText.Text))
+                await ScanAsync(_searchRootText.Text);
+            else
+                MessageBox.Show(this, "Сначала выберите существующую папку через «Обзор...».",
+                    "Папка не выбрана", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        };
+        Controls.Add(_customScanButton);
+
+        _searchRootText.SetBounds(24, 153, 830, 28);
+        _searchRootText.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+        _searchRootText.ReadOnly = true;
+        _searchRootText.Text = @"C:\Program Files";
+        _searchRootText.BackColor = Color.FromArgb(37, 40, 47);
+        _searchRootText.ForeColor = Color.White;
+        _searchRootText.BorderStyle = BorderStyle.FixedSingle;
+        Controls.Add(_searchRootText);
+
+        _results.SetBounds(24, 195, 830, 200);
         _results.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
         _results.BackColor = Color.FromArgb(37, 40, 47);
         _results.ForeColor = Color.White;
@@ -110,17 +142,40 @@ public sealed class MainForm : Form
         return new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
     }
 
-    private async Task ScanAsync()
+    private void BrowseFolder()
+    {
+        using var dialog = new FolderBrowserDialog
+        {
+            Description = "Выберите папку, внутри которой нужно найти папки с названием «360».",
+            UseDescriptionForTitle = true,
+            ShowNewFolderButton = false,
+            InitialDirectory = Directory.Exists(_searchRootText.Text)
+                ? _searchRootText.Text
+                : Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles)
+        };
+        if (dialog.ShowDialog(this) == DialogResult.OK)
+        {
+            _searchRootText.Text = dialog.SelectedPath;
+            _activeSearchRoot = dialog.SelectedPath;
+            _status.Text = "Выбрана папка: " + dialog.SelectedPath;
+        }
+    }
+
+    private async Task ScanAsync(string searchRoot)
     {
         _scanButton.Enabled = false;
+        _browseButton.Enabled = false;
+        _customScanButton.Enabled = false;
         _deleteButton.Enabled = false;
         _results.Items.Clear();
         _selectedPath.Clear();
-        _status.Text = "Идёт поиск в C:\\Program Files...";
+        _activeSearchRoot = Path.GetFullPath(searchRoot);
+        _searchRootText.Text = _activeSearchRoot;
+        _status.Text = "Идёт поиск в " + _activeSearchRoot + "...";
 
         try
         {
-            var found = await Task.Run(FindFolders);
+            var found = await Task.Run(() => FindFolders(_activeSearchRoot));
             foreach (var path in found)
                 _results.Items.Add(path);
 
@@ -137,14 +192,15 @@ public sealed class MainForm : Form
         finally
         {
             _scanButton.Enabled = true;
+            _browseButton.Enabled = true;
+            _customScanButton.Enabled = true;
         }
     }
 
-    private static List<string> FindFolders()
+    private static List<string> FindFolders(string searchRoot)
     {
         var found = new List<string>();
         var pending = new Stack<string>();
-        const string searchRoot = @"C:\Program Files";
         if (!Directory.Exists(searchRoot))
             return found;
         pending.Push(searchRoot);
@@ -186,7 +242,7 @@ public sealed class MainForm : Form
         if (_results.SelectedItem is not string path)
             return;
 
-        if (!IsSafeTarget(path))
+        if (!IsSafeTarget(path, _activeSearchRoot))
         {
             MessageBox.Show(this, "Этот путь защищён от удаления.", "Операция запрещена",
                 MessageBoxButtons.OK, MessageBoxIcon.Warning);
@@ -235,34 +291,32 @@ public sealed class MainForm : Form
         }
     }
 
-    private static bool IsSafeTarget(string path)
+    private static bool IsSafeTarget(string path, string searchRoot)
     {
         try
         {
-            var full = Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar);
-            if (!Path.GetFileName(full).Contains("360", StringComparison.OrdinalIgnoreCase))
+            var full = Path.GetFullPath(path);
+            var root = Path.GetFullPath(searchRoot);
+            var relative = Path.GetRelativePath(root, full);
+            if (relative == "." || Path.IsPathRooted(relative) || relative == ".." ||
+                relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))
                 return false;
-
-            var allowedRoot = Path.GetFullPath(@"C:\Program Files").TrimEnd(Path.DirectorySeparatorChar);
-            if (!full.StartsWith(allowedRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            if (!Path.GetFileName(full).Contains("360", StringComparison.OrdinalIgnoreCase) || !Directory.Exists(full))
                 return false;
-
-            var root = Path.GetPathRoot(full);
-            if (string.IsNullOrEmpty(root) || string.Equals(full, root.TrimEnd(Path.DirectorySeparatorChar),
+            if ((File.GetAttributes(full) & FileAttributes.ReparsePoint) != 0)
+                return false;
+            var driveRoot = Path.GetPathRoot(full);
+            if (!string.IsNullOrEmpty(driveRoot) &&
+                string.Equals(full.TrimEnd(Path.DirectorySeparatorChar), driveRoot.TrimEnd(Path.DirectorySeparatorChar),
                     StringComparison.OrdinalIgnoreCase))
                 return false;
-
             var windows = Path.GetFullPath(Environment.GetFolderPath(Environment.SpecialFolder.Windows))
                 .TrimEnd(Path.DirectorySeparatorChar);
             if (full.StartsWith(windows + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(full, windows, StringComparison.OrdinalIgnoreCase))
+                string.Equals(full.TrimEnd(Path.DirectorySeparatorChar), windows, StringComparison.OrdinalIgnoreCase))
                 return false;
-
-            return string.Equals(Path.GetPathRoot(full), @"C:\", StringComparison.OrdinalIgnoreCase);
+            return true;
         }
-        catch
-        {
-            return false;
-        }
+        catch { return false; }
     }
 }
