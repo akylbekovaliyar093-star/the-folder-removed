@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -37,6 +37,21 @@ jobs:
           Both apps are portable. No installer is required.
           '@ | Set-Content package/README.txt
           Compress-Archive -Path package/* -DestinationPath 360-Utilities-Pack-win-x64.zip -Force
+      - name: Publish public GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $assets = @(
+            "publish/FolderRemover/360-Folder-Remover.exe",
+            "publish/BackgroundKiller/Background-Killer.exe",
+            "360-Utilities-Pack-win-x64.zip"
+          )
+          gh release create v1.0.0 @assets --title "360 Utilities Pack v1.0.0" --notes "Public downloads for 360 Utilities Pack. Includes 360 Folder Remover and Background Killer as separate Windows apps, plus a ZIP containing both." --latest
+          if ($LASTEXITCODE -ne 0) {
+            gh release upload v1.0.0 @assets --clobber
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
       - name: Upload Folder Remover
         uses: actions/upload-artifact@v4
         with:
